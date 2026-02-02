@@ -85,7 +85,30 @@ def units_to_fits(unit):
 
     A roundtrip from fits_to_units -> units_to_fits may not return
     the original string, as people often don't follow the standard.
+    
+    Some units (like 'electron') are valid in astropy but not part of
+    the official FITS standard. In these cases, we fall back to using
+    the generic string representation.
     """
     if unit is None:
         unit = Unit('')
-    return unit.to_string("fits").upper()
+    
+    # Handle UnrecognizedUnit - just return its string representation
+    if isinstance(unit, UnrecognizedUnit):
+        return str(unit).upper()
+    
+    try:
+        return unit.to_string("fits").upper()
+    except ValueError:
+        # Unit is not supported by FITS standard (e.g., 'electron')
+        # Fall back to generic string representation
+        warnings.warn(
+            f"Unit '{unit}' is not supported by the FITS standard. "
+            "Using generic string representation.",
+            UnitWarning
+        )
+        # Try vounit format first (broader support), then generic
+        try:
+            return unit.to_string("vounit").upper()
+        except ValueError:
+            return str(unit).upper()

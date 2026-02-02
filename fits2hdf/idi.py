@@ -275,14 +275,15 @@ class IdiColumn(Column):
 
     def __new__(cls, name, data=None,
                 dtype=None, shape=(), length=0,
-                description=None, unit=None, format=None, meta=None, copy=False):
+                description=None, unit=None, format=None, meta=None, copy=False,
+                **kwargs):
 
         if isinstance(data, MaskedColumn) and np.any(data.mask):
             raise TypeError("Cannot convert a MaskedColumn with masked value to a Column")
 
         self = super(IdiColumn, cls).__new__(cls, data=data, name=name, dtype=dtype,
                                              shape=shape, length=length, description=description,
-                                             unit=unit, format=format, meta=meta)
+                                             unit=unit, format=format, meta=meta, **kwargs)
         return self
 
 

@@ -179,8 +179,11 @@ def convert_hdf_to_fits(args=None):
 
             file_count += 1
 
-        except IOError:
+        except Exception as e:
+            import traceback
             pp.err("ERROR: Cannot load %s" % file_in)
+            pp.err("Exception: %s" % str(e))
+            traceback.print_exc()
 
     pp.h1("\nSUMMARY")
     pp.pa("Files created: %i" % file_count)

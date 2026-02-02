@@ -20,6 +20,69 @@ from ..printlog import PrintLog
 # List of keywords not to copy over to FITS files
 restricted_hdf_keywords = {'CLASS', 'SUBCLASS', 'POSITION'}
 
+# fits2hdf metadata keys that should be preserved through HDF5
+FITS2HDF_METADATA_KEYS = {
+    '_FITS2HDF_EXTVER', '_FITS2HDF_COMPRESSED', '_FITS2HDF_COMPRESS_TYPE',
+    '_FITS2HDF_TILE_SHAPE', '_FITS2HDF_QUANTIZE_LEVEL',
+    '_FITS2HDF_ORIGINAL_NAME', '_FITS2HDF_HDU_INDEX', '_FITS2HDF_COLUMN_FORMATS',
+    '_FITS2HDF_COLUMN_ORDER', '_FITS2HDF_VLEN_COLUMNS'
+}
+
+def _convert_to_hdf5_compatible(value):
+    """ Convert a value to an HDF5-compatible type.
+    
+    HDF5 does not support Python object dtype. This function converts
+    incompatible types to strings or other compatible types.
+    
+    Parameters
+    ----------
+    value: any
+        Value to convert
+        
+    Returns
+    -------
+    converted_value: any
+        HDF5-compatible value
+    """
+    # Handle None
+    if value is None:
+        return np.string_('')
+    
+    # Handle numpy arrays with object dtype
+    if isinstance(value, np.ndarray):
+        if value.dtype == np.dtype('O'):
+            # Convert object array to string
+            return np.string_(str(value))
+        return value
+    
+    # Handle bytes
+    if isinstance(value, bytes):
+        return value
+    
+    # Handle strings
+    if isinstance(value, str):
+        return np.string_(value)
+    
+    # Handle basic Python types (int, float, bool)
+    if isinstance(value, (int, float, bool)):
+        return value
+    
+    # Handle lists/tuples - try to convert to numpy array
+    if isinstance(value, (list, tuple)):
+        try:
+            arr = np.array(value)
+            if arr.dtype == np.dtype('O'):
+                # If it's still object dtype, convert to string
+                return np.string_(str(value))
+            return arr
+        except:
+            return np.string_(str(value))
+    
+    # For any other type, convert to string representation
+    try:
+        return np.string_(str(value))
+    except:
+        return np.string_('')
 
 
 def write_headers(hduobj, idiobj, verbosity=0):
@@ -56,8 +119,11 @@ def write_headers(hduobj, idiobj, verbosity=0):
         if is_comment or is_table or is_basic or is_hdf:
             pass
         else:
-            hduobj.attrs[key] = value
-            hduobj.attrs[key+"_COMMENT"] = comment
+            # Convert value to HDF5-compatible type
+            hdf5_value = _convert_to_hdf5_compatible(value)
+            hdf5_comment = _convert_to_hdf5_compatible(comment)
+            hduobj.attrs[key] = hdf5_value
+            hduobj.attrs[key+"_COMMENT"] = hdf5_comment
     return hduobj
 
 def read_hdf(infile, mode='r+', verbosity=0):
@@ -254,7 +320,15 @@ def export_hdf(idi_hdu, outfile, table_type='DATA_GROUP', **kwargs):
             # Create the new group
             gg = h.create_group(gkey)
             gg.attrs["CLASS"] = np.string_(["HDU"])
-            gg.attrs["POSITION"] = np.array([hdu_id])
+            
+            # Use original HDU index if available for proper ordering
+            if hasattr(gdata, 'header') and gdata.header and '_FITS2HDF_HDU_INDEX' in gdata.header:
+                original_idx = gdata.header['_FITS2HDF_HDU_INDEX']
+                if hasattr(original_idx, 'item'):
+                    original_idx = original_idx.item()
+                gg.attrs["POSITION"] = np.array([int(original_idx)])
+            else:
+                gg.attrs["POSITION"] = np.array([hdu_id])
             #hg = gg.create_group("HEADER")
 
             # Check if the data is TABLE (i.e. row-store type table)
